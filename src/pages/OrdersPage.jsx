@@ -1,188 +1,414 @@
-import { useState } from "react";
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Container,
+  Typography,
+  TableContainer,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableBody,
+  Paper,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+} from '@mui/material';
+import {
+  collection,
+  addDoc,
+  onSnapshot,
+  deleteDoc,
+  updateDoc,
+  doc,
+} from 'firebase/firestore';
+import { db } from '../firebase';
 
 const OrdersPage = () => {
-  const [orders, setOrders] = useState([
-    {
-      id: 101,
-      customer: "Rahul Sharma",
-      items: ["Margherita Pizza", "Coke"],
-      total: 370,
-      status: "Pending",
-    },
-    {
-      id: 102,
-      customer: "Priya Desai",
-      items: ["Chicken Biryani"],
-      total: 300,
-      status: "Completed",
-    },
-  ]);
-
-  const [newOrder, setNewOrder] = useState({
-    customer: "",
-    items: "",
-    total: "",
-    status: "Pending",
+  const [orders, setOrders] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [formData, setFormData] = useState({
+    customer: '',
+    items: '',
+    total: '',
+    status: '',
   });
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editId, setEditId] = useState(null);
-
-  const handleChange = (e) => {
-    setNewOrder({ ...newOrder, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!newOrder.customer || !newOrder.items || !newOrder.total) return;
-
-    const orderData = {
-      ...newOrder,
-      id: isEditing ? editId : Date.now(),
-      items: newOrder.items.split(",").map((item) => item.trim()),
-      total: parseFloat(newOrder.total),
-    };
-
-    if (isEditing) {
-      setOrders(
-        orders.map((order) => (order.id === editId ? orderData : order))
-      );
-      setIsEditing(false);
-      setEditId(null);
-    } else {
-      setOrders([orderData, ...orders]);
-    }
-
-    setNewOrder({ customer: "", items: "", total: "", status: "Pending" });
-  };
-
-  const handleEdit = (order) => {
-    setIsEditing(true);
-    setEditId(order.id);
-    setNewOrder({
-      customer: order.customer,
-      items: order.items.join(", "),
-      total: order.total,
-      status: order.status,
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'orders'), (snapshot) => {
+      const data = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+      setOrders(data);
     });
+    return () => unsub();
+  }, []);
+
+  const handleOpen = (order = null) => {
+    if (order) {
+      setEditId(order.id);
+      setFormData(order);
+    } else {
+      setEditId(null);
+      setFormData({ customer: '', items: '', total: '', status: '' });
+    }
+    setOpen(true);
   };
 
-  const handleDelete = (id) => {
-    setOrders(orders.filter((order) => order.id !== id));
+  const handleClose = () => {
+    setOpen(false);
+    setEditId(null);
+    setFormData({ customer: '', items: '', total: '', status: '' });
+  };
+
+  const handleChange = (e) =>
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const handleSubmit = async () => {
+    if (editId) {
+      const docRef = doc(db, 'orders', editId);
+      await updateDoc(docRef, formData);
+    } else {
+      await addDoc(collection(db, 'orders'), formData);
+    }
+    handleClose();
+  };
+
+  const handleDelete = async (id) => {
+    await deleteDoc(doc(db, 'orders', id));
   };
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-6">Orders Management</h1>
+    <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+      <Container maxWidth="lg">
+        <Typography variant="h4" gutterBottom>
+          Orders
+        </Typography>
 
-      {/* Form */}
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6 bg-white p-5 rounded-xl shadow">
-        <input
-          type="text"
-          name="customer"
-          placeholder="Customer Name"
-          value={newOrder.customer}
-          onChange={handleChange}
-          className="border rounded px-4 py-2"
-        />
-        <input
-          type="text"
-          name="items"
-          placeholder="Items (comma separated)"
-          value={newOrder.items}
-          onChange={handleChange}
-          className="border rounded px-4 py-2"
-        />
-        <input
-          type="number"
-          name="total"
-          placeholder="Total ₹"
-          value={newOrder.total}
-          onChange={handleChange}
-          className="border rounded px-4 py-2"
-        />
-        <select
-          name="status"
-          value={newOrder.status}
-          onChange={handleChange}
-          className="border rounded px-4 py-2"
-        >
-          <option>Pending</option>
-          <option>Preparing</option>
-          <option>Completed</option>
-        </select>
+        <Button variant="contained" onClick={() => handleOpen()} sx={{ mb: 2 }}>
+          Add New Order
+        </Button>
 
-        <div className="sm:col-span-4 text-right">
-          <button
-            type="submit"
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-          >
-            {isEditing ? "Update Order" : "Add Order"}
-          </button>
-        </div>
-      </form>
+        <TableContainer component={Paper}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>Customer</TableCell>
+                <TableCell>Items</TableCell>
+                <TableCell>Total</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell align="right">Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {orders.map((order) => (
+                <TableRow key={order.id}>
+                  <TableCell>{order.customer}</TableCell>
+                  <TableCell>{order.items}</TableCell>
+                  <TableCell>{order.total}</TableCell>
+                  <TableCell>{order.status}</TableCell>
+                  <TableCell align="right">
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      onClick={() => handleOpen(order)}
+                      sx={{ mr: 1 }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="contained"
+                      size="small"
+                      color="error"
+                      onClick={() => handleDelete(order.id)}
+                    >
+                      Delete
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
 
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="min-w-full bg-white shadow rounded-xl overflow-hidden">
-          <thead className="bg-gray-100 text-left">
-            <tr>
-              <th className="p-4">ID</th>
-              <th className="p-4">Customer</th>
-              <th className="p-4">Items</th>
-              <th className="p-4">Total (₹)</th>
-              <th className="p-4">Status</th>
-              <th className="p-4">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order) => (
-              <tr key={order.id} className="border-t">
-                <td className="p-4">{order.id}</td>
-                <td className="p-4">{order.customer}</td>
-                <td className="p-4">{order.items.join(", ")}</td>
-                <td className="p-4">₹{order.total}</td>
-                <td className="p-4">
-                  <span
-                    className={`px-2 py-1 rounded text-xs ${
-                      order.status === "Completed"
-                        ? "bg-green-100 text-green-600"
-                        : order.status === "Preparing"
-                        ? "bg-yellow-100 text-yellow-600"
-                        : "bg-red-100 text-red-600"
-                    }`}
-                  >
-                    {order.status}
-                  </span>
-                </td>
-                <td className="p-4 space-x-2">
-                  <button
-                    onClick={() => handleEdit(order)}
-                    className="text-sm px-3 py-1 bg-yellow-400 text-white rounded hover:bg-yellow-500"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(order.id)}
-                    className="text-sm px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {orders.length === 0 && (
-              <tr>
-                <td className="p-4 text-center text-gray-500" colSpan="6">
-                  No orders found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+        {/* Dialog for Add/Edit */}
+        <Dialog open={open} onClose={handleClose}>
+          <DialogTitle>{editId ? 'Edit Order' : 'Add Order'}</DialogTitle>
+          <DialogContent>
+            <TextField
+              label="Customer Name"
+              name="customer"
+              fullWidth
+              margin="dense"
+              value={formData.customer}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Items"
+              name="items"
+              fullWidth
+              margin="dense"
+              value={formData.items}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Total Amount"
+              name="total"
+              fullWidth
+              margin="dense"
+              value={formData.total}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Status"
+              name="status"
+              fullWidth
+              margin="dense"
+              value={formData.status}
+              onChange={handleChange}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleClose}>Cancel</Button>
+            <Button onClick={handleSubmit} variant="contained">
+              {editId ? 'Update' : 'Add'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Container>
+    </Box>
   );
 };
 
 export default OrdersPage;
+
+// import React from 'react';
+// import {
+//   Box,
+//   Container,
+//   Typography,
+//   Table,
+//   TableBody,
+//   TableCell,
+//   TableContainer,
+//   TableHead,
+//   TableRow,
+//   Paper,
+//   Button,
+// } from '@mui/material';
+
+// const mockOrders = [
+//   {
+//     id: 'ORD123',
+//     customer: 'Amit Sharma',
+//     items: '2x Biryani, 1x Coke',
+//     total: '₹560',
+//     status: 'Pending',
+//   },
+//   {
+//     id: 'ORD124',
+//     customer: 'Priya Mehra',
+//     items: '1x Paneer Tikka',
+//     total: '₹250',
+//     status: 'Completed',
+//   },
+// ];
+
+// const OrdersPage = () => {
+//   return (
+//     <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+//       <Container maxWidth="lg">
+//         <Typography variant="h4" gutterBottom>
+//           Orders
+//         </Typography>
+
+//         <TableContainer component={Paper}>
+//           <Table>
+//             <TableHead>
+//               <TableRow>
+//                 <TableCell>Order ID</TableCell>
+//                 <TableCell>Customer</TableCell>
+//                 <TableCell>Items</TableCell>
+//                 <TableCell>Total</TableCell>
+//                 <TableCell>Status</TableCell>
+//                 <TableCell align="right">Actions</TableCell>
+//               </TableRow>
+//             </TableHead>
+//             <TableBody>
+//               {mockOrders.map((order) => (
+//                 <TableRow key={order.id}>
+//                   <TableCell>{order.id}</TableCell>
+//                   <TableCell>{order.customer}</TableCell>
+//                   <TableCell>{order.items}</TableCell>
+//                   <TableCell>{order.total}</TableCell>
+//                   <TableCell>{order.status}</TableCell>
+//                   <TableCell align="right">
+//                     <Button variant="outlined" size="small" sx={{ mr: 1 }}>
+//                       View
+//                     </Button>
+//                     <Button
+//                       variant="contained"
+//                       size="small"
+//                       color={order.status === 'Pending' ? 'primary' : 'success'}
+//                     >
+//                       {order.status === 'Pending' ? 'Mark Done' : 'Reorder'}
+//                     </Button>
+//                   </TableCell>
+//                 </TableRow>
+//               ))}
+//             </TableBody>
+//           </Table>
+//         </TableContainer>
+//       </Container>
+//     </Box>
+//   );
+// };
+
+// export default OrdersPage;
+
+
+// // ✅ src/pages/OrdersPage.js
+// import React, { useEffect, useState } from 'react';
+// import {
+//   collection,
+//   addDoc,
+//   onSnapshot,
+//   doc,
+//   deleteDoc,
+//   updateDoc,
+// } from 'firebase/firestore';
+// import { db } from '../firebase';
+
+// const OrdersPage = () => {
+//   const [orders, setOrders] = useState([]);
+//   const [formData, setFormData] = useState({
+//     customer: '',
+//     items: '',
+//     total: '',
+//   });
+//   const [editId, setEditId] = useState(null);
+
+//   const handleChange = (e) =>
+//     setFormData({ ...formData, [e.target.name]: e.target.value });
+
+//   const handleSubmit = async (e) => {
+//     e.preventDefault();
+
+//     if (!formData.customer || !formData.items || !formData.total) return;
+
+//     if (editId) {
+//       await updateDoc(doc(db, 'orders', editId), {
+//         customer: formData.customer,
+//         items: formData.items,
+//         total: parseFloat(formData.total),
+//       });
+//       setEditId(null);
+//     } else {
+//       await addDoc(collection(db, 'orders'), {
+//         customer: formData.customer,
+//         items: formData.items,
+//         total: parseFloat(formData.total),
+//       });
+//     }
+
+//     setFormData({ customer: '', items: '', total: '' });
+//   };
+
+//   const handleEdit = (order) => {
+//     setFormData(order);
+//     setEditId(order.id);
+//   };
+
+//   const handleDelete = async (id) => {
+//     await deleteDoc(doc(db, 'orders', id));
+//   };
+
+//   useEffect(() => {
+//     const unsub = onSnapshot(collection(db, 'orders'), (snapshot) => {
+//       const data = snapshot.docs.map((doc) => ({
+//         id: doc.id,
+//         ...doc.data(),
+//       }));
+//       setOrders(data);
+//     });
+
+//     return () => unsub();
+//   }, []);
+
+//   return (
+//     <div className="p-4">
+//       <h2 className="text-xl font-bold mb-4">Orders Management</h2>
+//       <form onSubmit={handleSubmit} className="space-y-4 mb-6">
+//         <input
+//           type="text"
+//           name="customer"
+//           placeholder="Customer Name"
+//           className="border p-2 w-full rounded"
+//           value={formData.customer}
+//           onChange={handleChange}
+//         />
+//         <input
+//           type="text"
+//           name="items"
+//           placeholder="Items (comma-separated)"
+//           className="border p-2 w-full rounded"
+//           value={formData.items}
+//           onChange={handleChange}
+//         />
+//         <input
+//           type="number"
+//           name="total"
+//           placeholder="Total Amount"
+//           className="border p-2 w-full rounded"
+//           value={formData.total}
+//           onChange={handleChange}
+//         />
+//         <button
+//           type="submit"
+//           className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700"
+//         >
+//           {editId ? 'Update Order' : 'Add Order'}
+//         </button>
+//       </form>
+
+//       <div className="grid gap-4">
+//         {orders.map((order) => (
+//           <div
+//             key={order.id}
+//             className="bg-white shadow p-4 rounded flex justify-between"
+//           >
+//             <div>
+//               <h3 className="font-semibold">{order.customer}</h3>
+//               <p className="text-sm text-gray-600">
+//                 Items: {order.items}
+//               </p>
+//               <p className="text-sm text-gray-500">Total: ₹{order.total}</p>
+//             </div>
+//             <div className="space-x-3">
+//               <button
+//                 onClick={() => handleEdit(order)}
+//                 className="text-blue-600 hover:underline"
+//               >
+//                 Edit
+//               </button>
+//               <button
+//                 onClick={() => handleDelete(order.id)}
+//                 className="text-red-600 hover:underline"
+//               >
+//                 Delete
+//               </button>
+//             </div>
+//           </div>
+//         ))}
+//       </div>
+//     </div>
+//   );
+// };
+
+// export default OrdersPage;
+
+
+
+

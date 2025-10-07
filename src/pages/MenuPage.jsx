@@ -1,170 +1,394 @@
-import { useState } from "react";
-
-const initialItems = [
-  { id: 1, name: "Margherita Pizza", category: "Pizza", price: 250, status: "Available" },
-  { id: 2, name: "Chicken Biryani", category: "Rice", price: 300, status: "Available" },
-  { id: 3, name: "Cold Coffee", category: "Beverage", price: 120, status: "Unavailable" },
-];
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Container,
+  Typography,
+  Grid,
+  Card,
+  CardContent,
+  CardActions,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  TextField,
+  DialogActions,
+  CardMedia,
+} from '@mui/material';
+import {
+  collection,
+  addDoc,
+  getDocs,
+  deleteDoc,
+  updateDoc,
+  doc,
+  onSnapshot,
+} from 'firebase/firestore';
+import { db } from '../firebase';
 
 const MenuPage = () => {
-  const [menuItems, setMenuItems] = useState(initialItems);
-  const [newItem, setNewItem] = useState({ name: "", category: "", price: "", status: "Available" });
-
-  const handleChange = (e) => {
-    setNewItem({ ...newItem, [e.target.name]: e.target.value });
-  };
-
- const handleFormSubmit = (e) => {
-  e.preventDefault();
-
-  if (!newItem.name || !newItem.category || !newItem.price) return;
-
-  if (isEditing) {
-    const updatedItems = menuItems.map((item) =>
-      item.id === editId ? { ...item, ...newItem, price: parseFloat(newItem.price) } : item
-    );
-    setMenuItems(updatedItems);
-    setIsEditing(false);
-    setEditId(null);
-  } else {
-    const newEntry = {
-      id: Date.now(),
-      ...newItem,
-      price: parseFloat(newItem.price),
-    };
-    setMenuItems([newEntry, ...menuItems]);
-  }
-
-  // Reset form
-  setNewItem({ name: "", category: "", price: "", status: "Available" });
-};
-
-
-  const handleDelete = (id) => {
-    setMenuItems(menuItems.filter((item) => item.id !== id));
-  };
-
-  
-  const [isEditing, setIsEditing] = useState(false);
-const [editId, setEditId] = useState(null);
-const handleEdit = (item) => {
-  setIsEditing(true);
-  setEditId(item.id);
-  setNewItem({
-    name: item.name,
-    category: item.category,
-    price: item.price,
-    status: item.status,
+  const [items, setItems] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    price: '',
+    image: '',
   });
-};
 
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'menuItems'), (snapshot) => {
+      const fetched = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+      setItems(fetched);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleOpen = (item = null) => {
+    if (item) {
+      setEditId(item.id);
+      setFormData(item);
+    } else {
+      setEditId(null);
+      setFormData({ name: '', description: '', price: '', image: '' });
+    }
+    setOpen(true);
+  };
+
+  const handleClose = () => {
+    setOpen(false);
+    setEditId(null);
+    setFormData({ name: '', description: '', price: '', image: '' });
+  };
+
+  const handleChange = (e) =>
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const handleSubmit = async () => {
+    if (editId) {
+      const itemRef = doc(db, 'menuItems', editId);
+      await updateDoc(itemRef, formData);
+    } else {
+      await addDoc(collection(db, 'menuItems'), formData);
+    }
+    handleClose();
+  };
+
+  const handleDelete = async (id) => {
+    await deleteDoc(doc(db, 'menuItems', id));
+  };
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-6">Menu Management</h1>
+    <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+      <Container maxWidth="lg">
+        <Typography variant="h4" gutterBottom>
+          Menu Items
+        </Typography>
 
-      {/* Add Form */}
-      <form
-        onSubmit={handleFormSubmit}
-        className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6 bg-white p-5 rounded-xl shadow"
-      >
-        <input
-          type="text"
-          name="name"
-          value={newItem.name}
-          onChange={handleChange}
-          placeholder="Food Name"
-          className="border rounded px-4 py-2 w-full"
-        />
-        <input
-          type="text"
-          name="category"
-          value={newItem.category}
-          onChange={handleChange}
-          placeholder="Category"
-          className="border rounded px-4 py-2 w-full"
-        />
-        <input
-          type="number"
-          name="price"
-          value={newItem.price}
-          onChange={handleChange}
-          placeholder="Price (₹)"
-          className="border rounded px-4 py-2 w-full"
-        />
-        <select
-          name="status"
-          value={newItem.status}
-          onChange={handleChange}
-          className="border rounded px-4 py-2 w-full"
-        >
-          <option value="Available">Available</option>
-          <option value="Unavailable">Unavailable</option>
-        </select>
+        <Button variant="contained" color="primary" onClick={() => handleOpen()}>
+          Add New Item
+        </Button>
 
-        <div className="sm:col-span-4 text-right">
-          <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-            {isEditing ? "Update Item" : "Add Item"}
-            </button>
-        </div>
-      </form>
-
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="min-w-full bg-white shadow rounded-xl overflow-hidden">
-          <thead className="bg-gray-100 text-left">
-            <tr>
-              <th className="p-4">Name</th>
-              <th className="p-4">Category</th>
-              <th className="p-4">Price (₹)</th>
-              <th className="p-4">Status</th>
-              <th className="p-4">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {menuItems.map((item) => (
-              <tr key={item.id} className="border-t">
-                <td className="p-4">{item.name}</td>
-                <td className="p-4">{item.category}</td>
-                <td className="p-4">₹{item.price}</td>
-                <td className="p-4">
-                  <span
-                    className={`px-2 py-1 rounded text-xs ${
-                      item.status === "Available" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </td>
-                <td className="p-4 space-x-2">
-                  <button
-  onClick={() => handleEdit(item)}
-  className="text-sm px-3 py-1 bg-yellow-400 text-white rounded hover:bg-yellow-500"
->
-  Edit
-</button>
-
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    className="text-sm px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700"
-                  >
+        <Grid container spacing={4} sx={{ mt: 2 }}>
+          {items.map((item) => (
+            <Grid item xs={12} sm={6} md={4} key={item.id}>
+              <Card>
+                <CardMedia
+                  component="img"
+                  height="160"
+                  image={item.image}
+                  alt={item.name}
+                />
+                <CardContent>
+                  <Typography variant="h6">{item.name}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {item.description}
+                  </Typography>
+                  <Typography variant="subtitle1" sx={{ mt: 1 }}>
+                    ₹{item.price}
+                  </Typography>
+                </CardContent>
+                <CardActions>
+                  <Button onClick={() => handleOpen(item)}>Edit</Button>
+                  <Button color="error" onClick={() => handleDelete(item.id)}>
                     Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {menuItems.length === 0 && (
-              <tr>
-                <td className="p-4 text-center text-gray-500" colSpan="5">
-                  No items found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                  </Button>
+                </CardActions>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* Dialog Form */}
+        <Dialog open={open} onClose={handleClose}>
+          <DialogTitle>{editId ? 'Edit Item' : 'Add Menu Item'}</DialogTitle>
+          <DialogContent>
+            <TextField
+              label="Name"
+              name="name"
+              fullWidth
+              margin="dense"
+              value={formData.name}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Description"
+              name="description"
+              fullWidth
+              margin="dense"
+              value={formData.description}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Price"
+              name="price"
+              fullWidth
+              margin="dense"
+              value={formData.price}
+              onChange={handleChange}
+            />
+            <TextField
+              label="Image URL"
+              name="image"
+              fullWidth
+              margin="dense"
+              value={formData.image}
+              onChange={handleChange}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleClose}>Cancel</Button>
+            <Button variant="contained" onClick={handleSubmit}>
+              {editId ? 'Update' : 'Add'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Container>
+    </Box>
   );
 };
 
 export default MenuPage;
+
+
+// import React from 'react';
+// import {
+//   Box,
+//   Container,
+//   Typography,
+//   Grid,
+//   Paper,
+//   Button,
+//   Card,
+//   CardContent,
+//   CardActions,
+//   CardMedia,
+// } from '@mui/material';
+
+// const mockMenuItems = [
+//   {
+//     id: 1,
+//     name: 'Margherita Pizza',
+//     description: 'Classic cheese pizza with tomato sauce',
+//     price: '₹250',
+//     image: 'https://source.unsplash.com/400x300/?pizza',
+//   },
+//   {
+//     id: 2,
+//     name: 'Veg Biryani',
+//     description: 'Spicy and flavorful rice dish',
+//     price: '₹180',
+//     image: 'https://source.unsplash.com/400x300/?biryani',
+//   },
+// ];
+
+// const MenuPage = () => {
+//   return (
+//     <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+//       <Container maxWidth="lg">
+//         <Typography variant="h4" gutterBottom>
+//           Menu Items
+//         </Typography>
+
+//         <Button variant="contained" color="primary" sx={{ mb: 3 }}>
+//           Add New Item
+//         </Button>
+
+//         <Grid container spacing={4}>
+//           {mockMenuItems.map((item) => (
+//             <Grid item xs={12} sm={6} md={4} key={item.id}>
+//               <MenuItemCard item={item} onEdit={() => {}} onDelete={() => {}} />
+
+//              <Card>
+//                 <CardMedia
+//                   component="img"
+//                   height="180"
+//                   image={item.image}
+//                   alt={item.name}
+//                 />
+//                 <CardContent>
+//                   <Typography variant="h6">{item.name}</Typography>
+//                   <Typography variant="body2" color="text.secondary">
+//                     {item.description}
+//                   </Typography>
+//                   <Typography variant="subtitle1" sx={{ mt: 1 }}>
+//                     {item.price}
+//                   </Typography>
+//                 </CardContent>
+//                 <CardActions>
+//                   <Button size="small" color="primary">
+//                     Edit
+//                   </Button>
+//                   <Button size="small" color="error">
+//                     Delete
+//                   </Button>
+//                 </CardActions>
+//               </Card>
+//             </Grid>
+//           ))}
+//         </Grid>
+//       </Container>
+//     </Box>
+//   );
+// };
+
+// export default MenuPage;
+
+
+// // // ✅ src/pages/MenuPage.js
+// // import React, { useState, useEffect } from 'react';
+// // import { db } from '../firebase';
+// // import {
+// //   collection,
+// //   addDoc,
+// //   onSnapshot,
+// //   query,
+// //   orderBy,
+// //   deleteDoc,
+// //   doc,
+// //   updateDoc,
+// // } from 'firebase/firestore';
+// // import MenuItemCard from '../components/MenuItemCard';
+
+// // const MenuPage = () => {
+// //   const [menuItems, setMenuItems] = useState([]);
+// //   const [formData, setFormData] = useState({
+// //     name: '',
+// //     price: '',
+// //     category: ''
+// //   });
+
+// //   const handleChange = (e) => {
+// //     setFormData({ ...formData, [e.target.name]: e.target.value });
+// //   };
+
+
+
+// //   useEffect(() => {
+// //     const q = query(collection(db, 'menu'), orderBy('name'));
+// //     const unsub = onSnapshot(q, (snapshot) => {
+// //       const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+// //       setMenuItems(items);
+// //     });
+
+// //     return () => unsub();
+// //   }, []);
+
+// // const [editId, setEditId] = useState(null);
+
+// // const handleAddItem = async (e) => {
+// //   e.preventDefault();
+
+// //   if (!formData.name || !formData.price || !formData.category) return;
+
+// //   if (editId) {
+// //     // 🔁 Update
+// //     const itemRef = doc(db, 'menu', editId);
+// //     await updateDoc(itemRef, {
+// //       name: formData.name,
+// //       price: parseFloat(formData.price),
+// //       category: formData.category,
+// //     });
+// //     setEditId(null);
+// //   } else {
+// //     // ➕ Add New
+// //     await addDoc(collection(db, 'menu'), {
+// //       name: formData.name,
+// //       price: parseFloat(formData.price),
+// //       category: formData.category,
+// //     });
+// //   }
+
+// //   setFormData({ name: '', price: '', category: '' });
+// // };
+
+// // const handleEdit = (item) => {
+// //   setFormData({
+// //     name: item.name,
+// //     price: item.price,
+// //     category: item.category,
+// //   });
+// //   setEditId(item.id);
+// // };
+
+// // const handleDelete = async (id) => {
+// //   await deleteDoc(doc(db, 'menu', id));
+// // };
+
+// //   return (
+// //     <div className="p-4">
+// //       <h2 className="text-xl font-semibold mb-4">Add Menu Item</h2>
+// //       <form onSubmit={handleAddItem} className="space-y-4 mb-6">
+// //         <input
+// //           type="text"
+// //           name="name"
+// //           placeholder="Item Name"
+// //           className="border px-4 py-2 w-full rounded"
+// //           value={formData.name}
+// //           onChange={handleChange}
+// //         />
+// //         <input
+// //           type="number"
+// //           name="price"
+// //           placeholder="Price"
+// //           className="border px-4 py-2 w-full rounded"
+// //           value={formData.price}
+// //           onChange={handleChange}
+// //         />
+// //         <input
+// //           type="text"
+// //           name="category"
+// //           placeholder="Category"
+// //           className="border px-4 py-2 w-full rounded"
+// //           value={formData.category}
+// //           onChange={handleChange}
+// //         />
+// //         <button
+// //           type="submit"
+// //           className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+// //         >
+// //           Add Item
+// //         </button>
+// //       </form>
+
+// //       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+// //         {menuItems.map(item => (
+// //           <MenuItemCard
+// //   key={item.id}
+// //   item={item}
+// //   onEdit={handleEdit}
+// //   onDelete={handleDelete}
+// // />
+// //         ))}
+// //       </div>
+// //     </div>
+// //   );
+// // };
+
+// // export default MenuPage;
+
+

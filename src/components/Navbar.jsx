@@ -1,10 +1,74 @@
+// ✅ src/components/Navbar.js
+import React from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+
 const Navbar = () => {
+  const { logout, user } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
   return (
-    <header className="h-16 bg-white shadow-md flex items-center justify-between px-6 fixed left-64 right-0 top-0 z-10">
-      <h1 className="text-xl font-semibold text-gray-800">Restaurant Panel</h1>
-      <div className="text-sm text-gray-600">Admin</div>
-    </header>
+    <div className="flex items-center justify-between bg-white shadow p-4">
+      <h1 className="text-xl font-bold text-indigo-600">Restaurant Admin</h1>
+      {user && (
+        <button
+          onClick={handleLogout}
+          className="bg-red-500 hover:bg-red-600 text-white px-4 py-1 rounded text-sm"
+        >
+          Logout
+        </button>
+      )}
+    </div>
   );
 };
 
 export default Navbar;
+
+
+// // ✅ src/components/Navbar.js
+// import React from 'react';
+// // import { signOut } from 'firebase/auth';
+// // import { auth } from '../firebase';
+// import { useNavigate } from 'react-router-dom';
+// import { useAuth } from '../context/AuthContext';
+
+
+// const Navbar = () => {
+//   const { logout, user } = useAuth();
+//   const navigate = useNavigate();
+
+//   const handleLogout = async () => {
+//     await logout();
+//     navigate('/login');
+//   };
+//   return (
+//      <div className="flex items-center justify-between bg-white shadow p-4">
+//       <h1 className="text-xl font-bold text-indigo-600">Restaurant Admin</h1>
+//       {user && (
+//         <button
+//           onClick={handleLogout}
+//           className="bg-red-500 hover:bg-red-600 text-white px-4 py-1 rounded text-sm"
+//         >
+//           Logout
+//         </button>
+//       )}
+//     </div>
+    
+//   );
+// };
+
+// export default Navbar;
+
+
+
+
+  
+
+
+
+
